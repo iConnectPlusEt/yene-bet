@@ -2,6 +2,7 @@ import { sweepAndMatch } from '../../../../lib/server/chat.js';
 import { json, isAdmin } from '../../../../lib/server/api.js';
 import { recordDaily } from '../../../../lib/server/stats.js';
 import { nudgeDormant } from '../../../../lib/server/nudge.js';
+import { sendInviteBlast } from '../../../../lib/server/inviteBlast.js';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
@@ -13,6 +14,7 @@ async function run(request) {
   await sweepAndMatch({ force: true });
   await recordDaily().catch((e) => console.error('[stats] daily', e));
   await nudgeDormant().catch((e) => console.error('[nudge]', e));
+  await sendInviteBlast().catch((e) => console.error('[invite]', e));
   return json({ ok: true });
 }
 

@@ -127,3 +127,28 @@ test('nudges: two at most, a week apart, only for people who never started, neve
   assert.equal(stats.nudges.stopped, 1);
   assert.ok(stats.nudges.sent >= 4 && stats.nudges.people >= 3, 'nudges are counted, numbers only');
 });
+
+test('the one-time invite goes once to people who were already here, never at night, never to newcomers or blocked people', async () => {
+  const { sendInviteBlast } = await import('../src/lib/server/inviteBlast.js');
+  process.env.STATS_TZ = zoneWhereHourIs(12);
+  const early = '2026-12-01T10:00:00Z';
+  const there = await tgPerson(9461);
+  const blocked = await tgPerson(9462);
+  const tester = await tgPerson(9463);
+  const newcomer = await tgPerson(9464);
+  await db()`update people set created_at = ${early}::timestamptz where id in (${there.id}, ${blocked.id}, ${tester.id})`;
+  await db()`update people set unreachable_at = now() where id = ${blocked.id}`;
+  await db()`update people set is_test = true where id = ${tester.id}`;
+  await db()`update people set created_at = '2026-12-08T10:00:00Z'::timestamptz where id = ${newcomer.id}`;
+  telegram.clear();
+
+  process.env.STATS_TZ = zoneWhereHourIs(23);
+  assert.equal(await sendInviteBlast(), 0, 'nothing at night');
+  process.env.STATS_TZ = zoneWhereHourIs(12);
+  assert.equal(await sendInviteBlast(), 1);
+  const msg = telegram.to(9461).find((s) => /pass it on/.test(s.text || ''));
+  assert.ok(msg, 'the invite was sent');
+  assert.equal(telegram.sent.filter((s) => /pass it on/.test(s.text || '')).length, 1, 'only to the one eligible person');
+  assert.equal(await sendInviteBlast(), 0, 'never twice');
+  assert.equal(telegram.to(9461).filter((s) => /pass it on/.test(s.text || '')).length, 1);
+});
